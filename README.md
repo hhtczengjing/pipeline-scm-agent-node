@@ -99,7 +99,7 @@ bash scripts/verify.sh
 
 - 推送到 `master` / `main`、提交 PR 或手动运行 workflow 时，会执行 JDK 11 主构建和 JDK 21 modern 兼容测试，并上传 HPI artifact，保留 30 天。
 - artifact 名称为 `pipeline-scm-agent-node-<commit-sha>`，其中包含 `pipeline-scm-agent-node-<version>.hpi`。
-- 发布 tag 必须与 `pom.xml` 中的非 SNAPSHOT 版本一致。例如发布 `1.0.0`：先将 `pom.xml` 的版本从 `1.0.0-SNAPSHOT` 改为 `1.0.0` 并提交，然后执行：
+- 发布 tag 必须与根 `pom.xml` 中的非 SNAPSHOT 版本一致。例如发布 `1.0.0`：先将根 `pom.xml` 的项目版本，以及 `compat/modern/pom.xml` 的项目版本和主插件依赖版本统一改为 `1.0.0` 并提交，然后执行：
 
   ```bash
   git tag v1.0.0
