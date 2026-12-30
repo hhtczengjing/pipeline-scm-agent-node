@@ -1,0 +1,113 @@
+name: Build plugin HPI
+
+on:
+  push:
+    branches: [main, master]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+
+      - name: Set up JDK 11 and Maven cache
+        id: jdk11
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "11"
+          cache: maven
+          cache-dependency-path: |
+            pom.xml
+            compat/modern/pom.xml
+
+      - name: Resolve plugin version
+        id: version
+        env:
+          JAVA_HOME: ${{ steps.jdk11.outputs.path }}
+        run: |
+          version="$(mvn -B -ntp help:evaluate -Dexpression=project.version -q -DforceStdout)"
+          test -n "$version"
+          echo "value=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Verify release tag matches plugin version
+        if: github.ref_type == 'tag'
+        env:
+          VERSION: ${{ steps.version.outputs.value }}
+        run: |
+          if [[ "$VERSION" == *-SNAPSHOT ]]; then
+            echo "::error::Release tags require a non-SNAPSHOT pom version; found $VERSION"
+            exit 1
+          fi
+          test "$GITHUB_REF_NAME" = "v$VERSION" || {
+            echo "::error::Tag $GITHUB_REF_NAME does not match pom version v$VERSION"
+            exit 1
+          }
+
+      - name: Build and test plugin with JDK 11
+        env:
+          JAVA_HOME: ${{ steps.jdk11.outputs.path }}
+        run: mvn -B -ntp clean install
+
+      - name: Set up JDK 21
+        id: jdk21
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Run modern Jenkins compatibility tests
+        env:
+          JAVA_HOME: ${{ steps.jdk21.outputs.path }}
+        run: mvn -B -ntp -f compat/modern/pom.xml test
+
+      - name: Stage versioned HPI
+        env:
+          VERSION: ${{ steps.version.outputs.value }}
+        run: |
+          mkdir -p dist
+          cp target/pipeline-scm-agent-node.hpi "dist/pipeline-scm-agent-node-$VERSION.hpi"
+
+      - name: Upload HPI artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: pipeline-scm-agent-node-${{ github.sha }}
+          path: dist/*.hpi
+          if-no-files-found: error
+          retention-days: 30
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download HPI artifact
+        uses: actions/download-artifact@v8
+        with:
+          name: pipeline-scm-agent-node-${{ github.sha }}
+          path: dist
+
+      - name: Create or update GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" dist/*.hpi --clobber
+          else
+            gh release create "$GITHUB_REF_NAME" dist/*.hpi --generate-notes
+          fi
