@@ -1,0 +1,2 @@
+<?jelly escape-by-default='true'?>
+<div>Compatibility smoke-test fixture; not intended for installation.</div>

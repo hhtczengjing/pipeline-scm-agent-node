@@ -1,0 +1,6 @@
+target/
+.superpowers/
+compat/modern/target/
+*.hpi
+*.log
+.DS_Store

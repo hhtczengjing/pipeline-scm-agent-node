@@ -1,0 +1,4 @@
+<?jelly escape-by-default='true'?>
+<div>
+  Runs Pipeline script from SCM checkouts on a selected agent when the built-in node cannot reach Git.
+</div>
